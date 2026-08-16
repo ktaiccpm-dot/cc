@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>NEON DRIFT 3D — 전투기 서바이벌</title>
+<style>
+  :root{
+    --cyan:#00f0ff;
+    --magenta:#ff2ee6;
+    --yellow:#f7ff3a;
+    --violet:#7b3cff;
+    --red:#ff4d4d;
+    --text:#dfe6f5;
+    --dim:#5c6478;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
+  html,body{
+    height:100%; background:#000; overflow:hidden;
+    font-family:'Courier New', monospace; color:var(--text);
+    -webkit-tap-highlight-color: transparent;
+    touch-action:none; overscroll-behavior:none;
+  }
+  #stage{ position:relative; width:100vw; height:100vh; height:100dvh; }
+  #nameInput{ -webkit-user-select:text; user-select:text; }
+  #canvasWrap{ position:absolute; inset:0; }
+  canvas#c{ display:block; width:100%; height:100%; }
+
+  #overlayFx{
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.65) 100%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 2px, transparent 3px);
+    z-index:3;
+  }
+  #flash{ position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:8; transition:opacity .08s ease; }
+
+  .screen{
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; text-align:center; padding:24px;
+    background:radial-gradient(ellipse at 50% 40%, rgba(10,14,24,0.75), rgba(2,3,8,0.96));
+    z-index:6; overflow-y:auto;
+  }
+  .hidden{ display:none; }
+
+  .title{
+    font-size:clamp(24px, 5.5vw, 48px); font-weight:700; letter-spacing:5px; color:var(--cyan);
+    text-shadow:0 0 6px var(--cyan), 0 0 18px var(--cyan), 0 0 40px rgba(0,240,255,0.5);
+    animation: flicker 3.2s infinite ease-in-out;
+  }
+  .title span{ color:var(--magenta); text-shadow:0 0 6px var(--magenta), 0 0 18px var(--magenta), 0 0 40px rgba(255,46,230,0.5); }
+  @keyframes flicker{ 0%,92%,100%{opacity:1;} 93%{opacity:.6;} 94%{opacity:1;} 95%{opacity:.4;} 96%{opacity:1;} }
+  .subtitle{ color:var(--dim); letter-spacing:3px; font-size:clamp(11px, 2vw, 14px); text-transform:uppercase; }
+
+  .panel{
+    border:1px solid rgba(0,240,255,0.25); background:rgba(10,14,24,0.55);
+    padding:16px 22px; border-radius:6px; font-size:clamp(11px,2vw,13px); line-height:2; max-width:460px;
+  }
+  .panel b{ color:var(--yellow); }
+  .key{ display:inline-block; border:1px solid var(--dim); border-radius:4px; padding:1px 8px; margin:0 2px; color:var(--cyan); font-size:11px; }
+
+  .btn{
+    margin-top:6px; padding:12px 34px; font-family:inherit; font-size:15px; letter-spacing:3px; font-weight:700;
+    background:transparent; color:var(--yellow); border:2px solid var(--yellow); border-radius:6px; cursor:pointer;
+    text-transform:uppercase; box-shadow:0 0 10px rgba(247,255,58,0.25);
+    transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .btn:hover{ background:rgba(247,255,58,0.08); box-shadow:0 0 24px rgba(247,255,58,0.6); transform:translateY(-2px); }
+  .btn:active{ transform:translateY(0px) scale(0.97); }
+  .btn.alt{ color:var(--cyan); border-color:var(--cyan); box-shadow:0 0 10px rgba(0,240,255,0.25); }
+  .btn.alt:hover{ background:rgba(0,240,255,0.08); box-shadow:0 0 24px rgba(0,240,255,0.6); }
+  .btn:disabled{ opacity:0.35; cursor:not-allowed; transform:none !important; box-shadow:none !important; }
+  
+  .btn-group { display: flex; gap: 10px; margin-top: 6px; }
+
+  .scoreRow{ display:flex; gap:26px; margin-top:4px; }
+  .scoreBlock{ text-align:center; }
+  .scoreBlock .num{ font-size:clamp(22px,5vw,32px); font-weight:700; color:var(--magenta); text-shadow:0 0 12px rgba(255,46,230,0.6); }
+  .scoreBlock .lab{ font-size:10px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; margin-top:2px; }
+
+  #nameInput{
+    font-family:inherit; background:rgba(0,0,0,0.4); border:1px solid var(--cyan); color:var(--cyan);
+    padding:10px 14px; font-size:16px; letter-spacing:3px; text-align:center; border-radius:6px; width:220px;
+    text-transform:uppercase; outline:none;
+  }
+  #nameInput::placeholder{ color:var(--dim); }
+
+  .hud{
+    position:absolute; top:calc(12px + env(safe-area-inset-top)); left:0; right:0; display:flex; justify-content:space-between;
+    padding:0 calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left));
+    font-size:clamp(12px,2vw,15px); letter-spacing:2px; color:var(--cyan); text-shadow:0 0 8px rgba(0,240,255,0.6);
+    z-index:5; pointer-events:none;
+  }
+  .hud .best{ color:var(--yellow); text-shadow:0 0 8px rgba(247,255,58,0.6); }
+  .newbest{ color:var(--yellow) !important; text-shadow:0 0 10px var(--yellow), 0 0 24px rgba(247,255,58,0.6) !important; }
+
+  #speedBar{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%); width:160px; height:5px;
+    border:1px solid rgba(0,240,255,0.4); border-radius:3px; overflow:hidden; z-index:5; pointer-events:none; background:rgba(0,0,0,0.4);
+  }
+  #speedFill{ height:100%; width:0%; background:linear-gradient(90deg, var(--cyan), var(--magenta)); }
+
+  #resetBtn{
+    position:absolute; top:calc(10px + env(safe-area-inset-top)); left:calc(10px + env(safe-area-inset-left)); z-index:20;
+    font-family:inherit; font-size:10px; letter-spacing:1.5px; padding:7px 10px;
+    background:rgba(10,4,8,0.6); color:var(--red); border:1px solid var(--red); border-radius:5px;
+    cursor:pointer; text-transform:uppercase; box-shadow:0 0 8px rgba(255,77,77,0.25);
+  }
+  #resetBtn:hover{ background:rgba(255,77,77,0.15); box-shadow:0 0 16px rgba(255,77,77,0.5); }
+
+  #touchControls{
+    position:absolute; bottom:calc(64px + env(safe-area-inset-bottom)); left:0; right:0; display:none; justify-content:space-between;
+    padding:0 calc(18px + env(safe-area-inset-left)) 0 calc(18px + env(safe-area-inset-left)); z-index:7;
+  }
+  #touchControls.show{ display:flex; }
+  .dpad{ position:relative; width:130px; height:130px; }
+  .dbtn{
+    position:absolute; width:46px; height:46px; border-radius:10px; border:1px solid rgba(0,240,255,0.4);
+    background:rgba(10,14,24,0.55); color:var(--cyan); font-size:18px; display:flex; align-items:center; justify-content:center;
+    user-select:none; touch-action:none;
+  }
+  #dUp{ top:0; left:42px; } #dDown{ bottom:0; left:42px; } #dLeft{ top:42px; left:0; } #dRight{ top:42px; right:0; }
+  #fireBtn{
+    position:absolute; bottom:calc(34px + env(safe-area-inset-bottom)); right:calc(18px + env(safe-area-inset-right));
+    width:64px; height:64px; border-radius:50%;
+    border:1px solid rgba(255,46,230,0.5); background:rgba(20,4,16,0.55); color:var(--magenta); font-size:12px;
+    display:none; align-items:center; justify-content:center; z-index:7; user-select:none; touch-action:none; letter-spacing:1px;
+  }
+  #fireBtn.show{ display:flex; }
+  #fireBtn.empty{ opacity:0.4; color:var(--dim); border-color:var(--dim); }
+
+  #ammoHud{
+    position:absolute; left:calc(10px + env(safe-area-inset-left)); bottom:calc(10px + env(safe-area-inset-bottom));
+    z-index:6; pointer-events:none; display:flex; flex-direction:column; gap:3px;
+  }
+  #ammoLabel{ font-size:9px; letter-spacing:2px; color:var(--dim); }
+  #ammoDots{ display:flex; gap:3px; }
+  #ammoDots .dot{ width:8px; height:8px; border-radius:2px; background:rgba(0,240,255,0.15); border:1px solid rgba(0,240,255,0.35); transition:background .1s ease; }
+  #ammoDots .dot.on{ background:var(--cyan); box-shadow:0 0 6px rgba(0,240,255,0.8); }
+  #ammoReserve{ font-size:10px; letter-spacing:1px; color:var(--cyan); text-shadow:0 0 6px rgba(0,240,255,0.5); }
+  #ammoReserve.reloading{ color:var(--yellow); text-shadow:0 0 6px rgba(247,255,58,0.6); }
+  #ammoReserve.empty{ color:var(--red); text-shadow:0 0 6px rgba(255,77,77,0.6); }
+
+  .scorePopup{
+    position:absolute; transform:translate(-50%,-50%);
+    font-size:13px; font-weight:700; letter-spacing:1px; pointer-events:none; z-index:9;
+    animation: scorePop 0.85s ease-out forwards;
+  }
+  .scorePopup.coin{ color:var(--yellow); text-shadow:0 0 8px rgba(247,255,58,0.85); }
+  .scorePopup.hit{ color:var(--cyan); text-shadow:0 0 8px rgba(0,240,255,0.85); }
+  @keyframes scorePop{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(0.6); }
+    15%{ opacity:1; transform:translate(-50%,-62%) scale(1); }
+    100%{ opacity:0; transform:translate(-50%,-150%) scale(1); }
+  }
+
+  .shopList{ display:flex; flex-direction:column; gap:10px; width:min(90vw,480px); max-height:46vh; overflow-y:auto; padding-right:4px; }
+  .shopSection{ font-size:11px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; margin-top:8px; text-align:left; width:100%; }
+  .shopItem{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    border:1px solid rgba(0,240,255,0.2); background:rgba(10,14,24,0.55); border-radius:6px; padding:10px 12px;
+  }
+  .shopItem.equipped{ border-color:var(--yellow); box-shadow:0 0 10px rgba(247,255,58,0.25); }
+  .shopItem .info{ text-align:left; }
+  .shopItem .iname{ font-size:12px; color:var(--text); letter-spacing:1px; }
+  .shopItem .idesc{ font-size:10px; color:var(--dim); margin-top:2px; }
+  .shopItem .iprice{ font-size:10px; color:var(--yellow); margin-top:3px; }
+  
+  .rankItem {
+    display: flex; align-items: center; justify-content: space-between; gap: 15px;
+    border: 1px solid rgba(0,240,255,0.2); background: rgba(10,14,24,0.55); border-radius: 6px; padding: 12px 18px;
+  }
+  .rankItem .rankNum { font-size: 16px; font-weight: bold; color: var(--yellow); width: 30px; text-align: center; }
+  .rankItem .rankName { font-size: 14px; color: var(--text); flex-grow: 1; text-align: left; font-weight: bold; }
+  .rankItem .rankScore { font-size: 15px; color: var(--magenta); font-weight: bold; text-shadow:0 0 8px rgba(255,46,230,0.4); }
+
+  .miniBtn{
+    font-family:inherit; font-size:10px; letter-spacing:1px; padding:7px 12px; border-radius:5px; cursor:pointer;
+    background:transparent; color:var(--cyan); border:1px solid var(--cyan); text-transform:uppercase; white-space:nowrap;
+  }
+  .miniBtn.owned{ color:var(--yellow); border-color:var(--yellow); }
+  .miniBtn:disabled{ opacity:0.3; cursor:not-allowed; }
+
+  #toast{
+    position:absolute; top:52px; left:50%; transform:translateX(-50%); z-index:9;
+    background:rgba(10,14,24,0.85); border:1px solid var(--cyan); color:var(--cyan); padding:8px 16px;
+    border-radius:6px; font-size:11px; letter-spacing:2px; opacity:0; transition:opacity .3s ease; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="canvasWrap"><canvas id="c"></canvas></div>
+  <div id="overlayFx"></div>
+  <div id="flash"></div>
+  <button id="resetBtn">⟲ RESET</button>
+  <div id="toast"></div>
+
+  <div class="hud">
+    <div>SCORE <span id="hudScore">0</span></div>
+    <div class="best">BEST <span id="hudBest">0</span></div>
+  </div>
+  <div id="speedBar"><div id="speedFill"></div></div>
+
+  <!-- 이름 입력 -->
+  <div id="nameScreen" class="screen">
+    <div class="title">NEON <span>DRIFT</span> 3D</div>
+    <div class="subtitle">— 닉네임을 입력해주세요 —</div>
+    <div class="panel">게임에서 사용할 닉네임을 입력해주세요.<br>같은 닉네임으로 다시 들어오면 이전 기록을 그대로 불러와요.</div>
+    <input id="nameInput" type="text" maxlength="14" placeholder="NICKNAME">
+    <button class="btn" id="nameSubmitBtn">ENTER</button>
+  </div>
+
+  <!-- 신규 파일럿 브리핑 -->
+  <div id="briefScreen" class="screen hidden">
+    <div class="title" style="font-size:clamp(22px,4.5vw,38px)">게임 <span>방법</span></div>
+    <div class="panel">
+      <b>목표</b> · 끝없이 이어지는 우주에서 소행성을 피하거나 부수고, 반짝이는 코인을 모으세요.<br>
+      <b>이동</b> · <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 키로 상하좌우 이동 (동시에 누르면 대각선으로도 이동해요)<br>
+      <b>사격</b> · <span class="key">SPACE</span> 를 누르면 총알이 나가요. 소행성을 맞히면 점수를 더 받아요.<br>
+      <b>총알</b> · 총알은 최대 50발이며 10발씩 자동으로 재장전돼요. 화면 왼쪽 아래에서 남은 총알을 확인할 수 있어요.<br>
+      <b>상점</b> · 모은 코인으로 상점에서 전투기와 부스터를 살 수 있어요.
+    </div>
+    <button class="btn" id="briefOkBtn">시작하기</button>
+  </div>
+
+  <!-- 메인 메뉴 -->
+  <div id="menuScreen" class="screen hidden">
+    <div class="title">NEON <span>DRIFT</span></div>
+    <div class="subtitle" id="menuWelcome">WELCOME, PILOT</div>
+    <div class="scoreRow">
+      <div class="scoreBlock"><div class="num" id="menuCoins">0</div><div class="lab">Coins</div></div>
+      <div class="scoreBlock"><div class="num" id="menuBest">0</div><div class="lab">Best</div></div>
+    </div>
+    <button class="btn" id="launchBtn">LAUNCH</button>
+    <div class="btn-group">
+      <button class="btn alt" id="hangarBtn">상점</button>
+      <button class="btn alt" id="rankBtn">RANKING</button>
+    </div>
+    <div class="subtitle" style="margin-top:10px; cursor:pointer;" id="switchPilotBtn">다른 닉네임으로 전환</div>
+  </div>
+
+  <!-- 상점(격납고) -->
+  <div id="shopScreen" class="screen hidden">
+    <div class="title" style="font-size:clamp(20px,4vw,32px)">상점</div>
+    <div class="subtitle">보유 코인 <span id="shopCoins">0</span></div>
+    <div class="shopList" id="shopList"></div>
+    <button class="btn alt" id="shopBackBtn">BACK</button>
+  </div>
+  
+  <!-- 순위(랭킹) 시스템 화면 -->
+  <div id="rankScreen" class="screen hidden">
+    <div class="title" style="font-size:clamp(20px,4vw,32px)">LEADERBOARD</div>
+    <div class="subtitle">명예의 전당 (로컬)</div>
+    <div class="shopList" id="rankList"></div>
+    <button class="btn alt" id="rankBackBtn" style="margin-top: 15px;">BACK</button>
+  </div>
+
+  <!-- 게임오버 -->
+  <div id="overScreen" class="screen hidden">
+    <div class="title" style="font-size:clamp(22px,4.5vw,38px)">SYSTEM <span>FAILURE</span></div>
+    <div class="scoreRow">
+      <div class="scoreBlock"><div class="num" id="finalScore">0</div><div class="lab">Score</div></div>
+      <div class="scoreBlock"><div class="num" id="finalCoins">0</div><div class="lab">+Coins</div></div>
+      <div class="scoreBlock"><div class="num" id="finalBest">0</div><div class="lab">Best</div></div>
+    </div>
+    <div id="newBestTag" class="subtitle newbest hidden">★ NEW BEST ★</div>
+    <button class="btn" id="retryBtn">RETRY</button>
+    <button class="btn alt" id="toMenuBtn">MENU</button>
+  </div>
+
+  <div id="touchControls">
+    <div class="dpad">
+      <div class="dbtn" id="dUp">▲</div>
+      <div class="dbtn" id="dLeft">◀</div>
+      <div class="dbtn" id="dRight">▶</div>
+      <div class="dbtn" id="dDown">▼</div>
+    </div>
+  </div>
+  <div id="fireBtn">FIRE</div>
+  <div id="ammoHud">
+    <div id="ammoLabel">AMMO</div>
+    <div id="ammoDots"></div>
+    <div id="ammoReserve">50</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+// ================= AUDIO SYSTEM =================
+const AudioSys = {
+  ctx: null,
+  bgmInterval: null,
+  init() {
+    if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if(this.ctx.state === 'suspended') this.ctx.resume();
+    this.startBGM();
+  },
+  play(freq, type, dur, vol, slideFreq) {
+    if(!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if(slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + dur);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(); osc.stop(t + dur);
+  },
+  noise(dur, vol) {
+    if(!this.ctx) return;
+    const bufSize = this.ctx.sampleRate * dur;
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0; i<bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 1000;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+    noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    noise.start();
+  },
+  click() { this.play(800, 'sine', 0.1, 0.05); },
+  shoot() { this.play(800, 'sawtooth', 0.15, 0.04, 100); }, // 퓨-융 소리 (빠른 주파수 하락)
+  coin() { this.play(1200, 'sine', 0.1, 0.05); setTimeout(()=>this.play(1600, 'sine', 0.15, 0.05), 80); },
+  crash() { this.noise(0.8, 0.4); this.play(100, 'sawtooth', 0.8, 0.2, 10); },
+  startBGM() {
+    if(this.bgmInterval) return;
+    let step = 0;
+    // 신디사이저 베이스 라인 느낌의 반복 루프
+    const notes = [110, 110, 146.83, 110, 164.81, 110, 146.83, 130.81]; // A2, A2, D3, A2, E3, A2, D3, C3
+    this.bgmInterval = setInterval(() => {
+      if(state === STATE.PLAYING) {
+        this.play(notes[step % notes.length], 'sawtooth', 0.15, 0.03);
+      } else {
+        this.play(notes[step % notes.length] * 0.5, 'sine', 0.3, 0.015);
+      }
+      step++;
+    }, 250);
+  }
+};
+
+// UI 터치/클릭시 오디오 컨텍스트 초기화 및 클릭 사운드 재생
+document.addEventListener('pointerdown', (e)=>{
+  if(!AudioSys.ctx) AudioSys.init();
+  if(e.target.closest('.btn') || e.target.closest('.miniBtn') || e.target.closest('#resetBtn') || e.target.closest('.dbtn') || e.target.closest('#switchPilotBtn')) {
+    AudioSys.click();
+  }
+});
+
+// ================= PROFILE / SAVE SYSTEM =================
+const PROFILE_PREFIX = 'neonDrift3D_profile_';
+
+const JET_TIERS = [
+  { id:'starter', name:'STARTER MK-I', price:0, color:0x9fb4d8, speedMul:1.00, desc:'기본 지급기' },
+  { id:'interceptor', name:'INTERCEPTOR X', price:800, color:0x4dd0ff, speedMul:1.12, desc:'전진익 기동 강화형' },
+  { id:'phantom', name:'PHANTOM STEALTH', price:2200, color:0x2a2f3a, speedMul:1.28, desc:'스텔스 초고속 비행익' }
+];
+const BOOSTERS = [
+  { id:'cyan', name:'CYAN CORE', price:0, colorHex:'#00f0ff', color:0x00f0ff, speedBonus:1.00, desc:'표준 부스터' },
+  { id:'magenta', name:'MAGENTA BURST', price:500, colorHex:'#ff2ee6', color:0xff2ee6, speedBonus:1.06, desc:'출력 강화 부스터' },
+  { id:'gold', name:'GOLD OVERDRIVE', price:1500, colorHex:'#f7ff3a', color:0xf7ff3a, speedBonus:1.14, desc:'최상급 오버드라이브' }
+];
+
+function defaultProfile(name){
+  return { name, coins:0, best:0, ownedJets:['starter'], ownedBoosters:['cyan'], equippedJet:'starter', equippedBooster:'cyan' };
+}
+function profileKey(name){ return PROFILE_PREFIX + name.trim().toUpperCase(); }
+function loadProfile(name){
+  const raw = localStorage.getItem(profileKey(name));
+  if(!raw) return null;
+  try{ return Object.assign(defaultProfile(name), JSON.parse(raw)); } catch(e){ return null; }
+}
+function saveProfile(p){ localStorage.setItem(profileKey(p.name), JSON.stringify(p)); }
+
+let profile = null;
+
+// ================= DOM =================
+const $ = id => document.getElementById(id);
+const nameScreen = $('nameScreen'), briefScreen = $('briefScreen'), menuScreen = $('menuScreen'),
+      shopScreen = $('shopScreen'), overScreen = $('overScreen'), rankScreen = $('rankScreen');
+const nameInput = $('nameInput'), nameSubmitBtn = $('nameSubmitBtn'), briefOkBtn = $('briefOkBtn');
+const menuWelcome = $('menuWelcome'), menuCoins = $('menuCoins'), menuBest = $('menuBest');
+const launchBtn = $('launchBtn'), hangarBtn = $('hangarBtn'), switchPilotBtn = $('switchPilotBtn');
+const rankBtn = $('rankBtn'), rankList = $('rankList'), rankBackBtn = $('rankBackBtn');
+const shopCoins = $('shopCoins'), shopList = $('shopList'), shopBackBtn = $('shopBackBtn');
+const hudScore = $('hudScore'), hudBest = $('hudBest');
+const finalScore = $('finalScore'), finalCoins = $('finalCoins'), finalBest = $('finalBest'), newBestTag = $('newBestTag');
+const retryBtn = $('retryBtn'), toMenuBtn = $('toMenuBtn');
+const touchControls = $('touchControls'), fireBtn = $('fireBtn');
+const flashEl = $('flash'), speedFill = $('speedFill'), wrap = $('canvasWrap');
+const resetBtn = $('resetBtn'), toastEl = $('toast');
+
+function showToast(msg){
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(()=> toastEl.style.opacity='0', 1800);
+}
+
+function isTouchDevice(){
+  return ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+}
+function updateTouchUI(){
+  const on = isTouchDevice();
+  touchControls.classList.toggle('show', on);
+  fireBtn.classList.toggle('show', on);
+}
+updateTouchUI();
+window.addEventListener('resize', updateTouchUI);
+window.addEventListener('orientationchange', updateTouchUI);
+// 첫 터치 입력이 감지되면 확실하게 터치 UI를 켠다 (하이브리드 기기 대응)
+window.addEventListener('touchstart', updateTouchUI, { once:true, passive:true });
+
+function hideAllScreens(){
+  [nameScreen, briefScreen, menuScreen, shopScreen, overScreen, rankScreen].forEach(s=>s.classList.add('hidden'));
+}
+
+// ---- 화면 전환 ----
+nameSubmitBtn.addEventListener('click', submitName);
+nameInput.addEventListener('keydown', e=>{ if(e.code==='Enter') submitName(); });
+function submitName(){
+  const name = nameInput.value.trim();
+  if(!name) return;
+  const existing = loadProfile(name);
+  if(existing){
+    profile = existing;
+    hideAllScreens(); showMenu();
+    showToast('복귀 확인 — 환영합니다, ' + profile.name);
+  } else {
+    profile = defaultProfile(name);
+    saveProfile(profile);
+    hideAllScreens(); briefScreen.classList.remove('hidden');
+  }
+}
+briefOkBtn.addEventListener('click', ()=>{ hideAllScreens(); showMenu(); });
+
+function showMenu(){
+  menuWelcome.textContent = 'WELCOME, ' + profile.name;
+  menuCoins.textContent = profile.coins;
+  menuBest.textContent = profile.best;
+  hudBest.textContent = profile.best;
+  hideAllScreens(); menuScreen.classList.remove('hidden');
+}
+launchBtn.addEventListener('click', beginGame);
+hangarBtn.addEventListener('click', ()=>{ hideAllScreens(); renderShop(); shopScreen.classList.remove('hidden'); });
+switchPilotBtn.addEventListener('click', ()=>{
+  profile = null; nameInput.value=''; hideAllScreens(); nameScreen.classList.remove('hidden');
+});
+shopBackBtn.addEventListener('click', showMenu);
+toMenuBtn.addEventListener('click', showMenu);
+
+// ---- 순위 화면 렌더 ----
+rankBtn.addEventListener('click', ()=>{ hideAllScreens(); renderRanking(); rankScreen.classList.remove('hidden'); });
+rankBackBtn.addEventListener('click', showMenu);
+
+function renderRanking() {
+  rankList.innerHTML = '';
+  const profiles = [];
+  
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key.startsWith(PROFILE_PREFIX)) {
+      try { profiles.push(JSON.parse(localStorage.getItem(key))); } catch (e) {}
+    }
+  }
+
+  profiles.sort((a, b) => b.best - a.best);
+
+  if (profiles.length === 0) {
+    rankList.innerHTML = '<div class="shopSection" style="text-align:center;">기록이 없습니다.</div>';
+    return;
+  }
+
+  profiles.forEach((p, index) => {
+    const row = document.createElement('div');
+    row.className = 'rankItem';
+    
+    if (profile && p.name === profile.name) {
+      row.style.borderColor = 'var(--yellow)';
+      row.style.boxShadow = '0 0 10px rgba(247,255,58,0.25)';
+    }
+    
+    row.innerHTML = `<div class="rankNum">${index + 1}</div><div class="rankName">${p.name}</div><div class="rankScore">${p.best}</div>`;
+    rankList.appendChild(row);
+  });
+}
+
+resetBtn.addEventListener('click', ()=>{
+  const ok = confirm('모든 파일럿 기록과 코인, 보유 기체를 완전히 초기화합니다. 계속할까요?');
+  if(!ok) return;
+  Object.keys(localStorage).filter(k=>k.startsWith(PROFILE_PREFIX)).forEach(k=>localStorage.removeItem(k));
+  location.reload();
+});
+
+// ---- 상점 렌더 ----
+function renderShop(){
+  shopCoins.textContent = profile.coins;
+  shopList.innerHTML = '';
+
+  const jetHeader = document.createElement('div');
+  jetHeader.className = 'shopSection'; jetHeader.textContent = '전투기';
+  shopList.appendChild(jetHeader);
+  JET_TIERS.forEach(t => shopList.appendChild(buildShopRow(t, 'jet')));
+
+  const boostHeader = document.createElement('div');
+  boostHeader.className = 'shopSection'; boostHeader.textContent = '부스터';
+  shopList.appendChild(boostHeader);
+  BOOSTERS.forEach(b => shopList.appendChild(buildShopRow(b, 'booster')));
+}
+
+function buildShopRow(item, kind){
+  const ownedList = kind==='jet' ? profile.ownedJets : profile.ownedBoosters;
+  const equippedId = kind==='jet' ? profile.equippedJet : profile.equippedBooster;
+  const owned = ownedList.includes(item.id);
+  const equipped = equippedId === item.id;
+
+  const row = document.createElement('div');
+  row.className = 'shopItem' + (equipped ? ' equipped' : '');
+
+  const info = document.createElement('div');
+  info.className = 'info';
+  info.innerHTML = `<div class="iname">${item.name}${equipped ? ' ✓' : ''}</div>
+                     <div class="idesc">${item.desc}</div>
+                     <div class="iprice">${owned ? '보유중' : item.price + ' coins'}</div>`;
+  row.appendChild(info);
+
+  const btn = document.createElement('button');
+  btn.className = 'miniBtn' + (owned ? ' owned' : '');
+  if(equipped){ btn.textContent = 'EQUIPPED'; btn.disabled = true; }
+  else if(owned){ btn.textContent = 'EQUIP'; }
+  else { btn.textContent = 'BUY'; btn.disabled = profile.coins < item.price; }
+
+  btn.addEventListener('click', ()=>{
+    if(owned){
+      if(kind==='jet') profile.equippedJet = item.id; else profile.equippedBooster = item.id;
+    } else {
+      if(profile.coins < item.price) return;
+      profile.coins -= item.price;
+      ownedList.push(item.id);
+      if(kind==='jet') profile.equippedJet = item.id; else profile.equippedBooster = item.id;
+    }
+    saveProfile(profile);
+    applyLoadout();
+    renderShop();
+  });
+  row.appendChild(btn);
+  return row;
+}
+
+// ================= THREE SETUP =================
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
+scene.fog = new THREE.FogExp2(0x03040c, 0.014);
+
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 800);
+const CAM_OFFSET = new THREE.Vector3(0, 2.6, 8.2);
+
+function resize(){
+  const rect = wrap.getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  camera.aspect = rect.width / rect.height;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', ()=> setTimeout(resize, 250));
+if(window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+
+scene.add(new THREE.AmbientLight(0x2a3050, 1.1));
+const dirLight = new THREE.DirectionalLight(0x9fd8ff, 0.9);
+dirLight.position.set(-6, 12, 6);
+scene.add(dirLight);
+const rimLight = new THREE.PointLight(0x00f0ff, 1.2, 60);
+rimLight.position.set(0, 4, 6);
+scene.add(rimLight);
+
+function makeGlowTexture(hex){
+  const size = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const g = cv.getContext('2d');
+  const grad = g.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
+  grad.addColorStop(0, hex + 'ff'); grad.addColorStop(0.4, hex + '88'); grad.addColorStop(1, hex + '00');
+  g.fillStyle = grad; g.fillRect(0,0,size,size);
+  return new THREE.CanvasTexture(cv);
+}
+const glowYellowTex = makeGlowTexture('#f7ff3a');
+const glowWhiteTex = makeGlowTexture('#ffffff');
+
+function makeGlowSprite(tex, size, opacity=0.9){
+  const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity });
+  const spr = new THREE.Sprite(mat);
+  spr.scale.set(size,size,1);
+  return spr;
+}
+
+function makeGridTexture(hex){
+  const size = 256;
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#02030a'; g.fillRect(0,0,size,size);
+  g.strokeStyle = hex; g.lineWidth = 2; g.shadowBlur = 8; g.shadowColor = hex;
+  g.beginPath(); g.moveTo(0,0); g.lineTo(size,0); g.lineTo(size,size); g.lineTo(0,size); g.closePath(); g.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(24, 60);
+  return tex;
+}
+const floorTex = makeGridTexture('#00c8ff');
+const ceilTex = makeGridTexture('#7b3cff');
+const FLOOR_Y = -9, CEIL_Y = 9;
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 900), new THREE.MeshBasicMaterial({ map:floorTex, transparent:true, opacity:0.55 }));
+floorMesh.rotation.x = -Math.PI/2; floorMesh.position.set(0, FLOOR_Y, -350); scene.add(floorMesh);
+const ceilMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 900), new THREE.MeshBasicMaterial({ map:ceilTex, transparent:true, opacity:0.4 }));
+ceilMesh.rotation.x = Math.PI/2; ceilMesh.position.set(0, CEIL_Y, -350); scene.add(ceilMesh);
+
+const STAR_COUNT = 700;
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(STAR_COUNT*3);
+for (let i=0;i<STAR_COUNT;i++){
+  starPos[i*3]   = (Math.random()-0.5)*140;
+  starPos[i*3+1] = (Math.random()-0.5)*80;
+  starPos[i*3+2] = -Math.random()*600;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xaad4ff, size:0.9, transparent:true, opacity:0.8 }));
+scene.add(starField);
+const STAR_BOX_LEN = 600;
+
+// ================= DYNAMIC JET BUILDER =================
+const jet = new THREE.Group();
+jet.position.set(0,0,0);
+scene.add(jet);
+jet.userData = { engines:[], speedMul:1, trailTex:null };
+
+function applyLoadout(){
+  if(!profile) return;
+  const tier = JET_TIERS.find(j=>j.id===profile.equippedJet) || JET_TIERS[0];
+  const booster = BOOSTERS.find(b=>b.id===profile.equippedBooster) || BOOSTERS[0];
+  
+  // 기존 메쉬 파츠를 모두 비우기
+  while(jet.children.length > 0) {
+    const child = jet.children[0];
+    if(child.geometry) child.geometry.dispose();
+    jet.remove(child);
+  }
+
+  const hullMat = new THREE.MeshStandardMaterial({ color:tier.color, metalness:0.65, roughness:0.32, emissive:0x0a1a2a, emissiveIntensity:0.4 });
+  const darkMat = new THREE.MeshStandardMaterial({ color:0x11141d, metalness:0.5, roughness:0.5 });
+  const stripeMat = new THREE.MeshBasicMaterial({ color:0x00f0ff });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color:0x0a2540, transparent:true, opacity:0.65, roughness:0.1, metalness:0.2 });
+  
+  const engines = [];
+  const boosterTex = makeGlowTexture(booster.colorHex);
+
+  // 엔진 생성 도우미 함수
+  function addEngine(ex, ey, ez) {
+    const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.9, 12), darkMat);
+    nacelle.rotation.x = Math.PI/2; nacelle.position.set(ex, ey, ez); jet.add(nacelle);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.35, 12), new THREE.MeshStandardMaterial({ color:0x222633, metalness:0.8, roughness:0.3 }));
+    nozzle.rotation.x = Math.PI/2; nozzle.position.set(ex, ey, ez+0.5); jet.add(nozzle);
+
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.4, 8), new THREE.MeshBasicMaterial({ color:booster.color }));
+    core.rotation.x = Math.PI/2; core.position.set(ex, ey, ez+0.9); jet.add(core);
+
+    const glow = makeGlowSprite(boosterTex, 1.5, 0.9);
+    glow.position.set(ex, ey, ez+0.8); jet.add(glow);
+    
+    const glowOuter = makeGlowSprite(boosterTex, 2.6, 0.5);
+    glowOuter.position.set(ex, ey, ez+1.05); jet.add(glowOuter);
+
+    engines.push({ nacelle, nozzle, core, glow, glowOuter, worldPos:new THREE.Vector3() });
+  }
+
+  // === 등급(티어)별 기체 디자인 분기 ===
+  if(tier.id === 'starter') {
+    // 1. STARTER MK-I : 기본 후퇴익 델타
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, 3.7, 10), hullMat);
+    fuselage.rotation.x = Math.PI/2; jet.add(fuselage);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.15, 10), darkMat);
+    nose.rotation.x = -Math.PI/2; nose.position.set(0,0,-2.4); jet.add(nose);
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10, 0, Math.PI*2, 0, Math.PI*0.6), glassMat);
+    cockpit.scale.set(1,0.9,1.6); cockpit.position.set(0, 0.22, -0.9); jet.add(cockpit);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 3.0), stripeMat);
+    stripe.position.set(0, 0.34, -0.2); jet.add(stripe);
+
+    function makeWing(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0); shape.lineTo(-2.7*m, -0.5); shape.lineTo(-2.15*m, -1.25); shape.lineTo(0.45*m, -0.35); shape.lineTo(0,0);
+      const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.07, bevelEnabled:false }), hullMat);
+      wing.position.set(0.15*m, -0.05, 0.55); wing.rotation.x = -Math.PI/2 + 0.05; return wing;
+    }
+    jet.add(makeWing(1)); jet.add(makeWing(-1));
+
+    function makeTail(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0,0); shape.lineTo(-0.5*m, 0.95); shape.lineTo(-0.12*m, 1.0); shape.lineTo(0.28*m, 0.05); shape.lineTo(0,0);
+      const tail = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.06, bevelEnabled:false }), darkMat);
+      tail.position.set(0.28*m, 0.0, 1.5); tail.rotation.y = Math.PI/2; tail.rotation.z = -0.32*m; return tail;
+    }
+    jet.add(makeTail(1)); jet.add(makeTail(-1));
+
+    addEngine(-0.34, -0.06, 1.55); addEngine(0.34, -0.06, 1.55);
+
+  } else if(tier.id === 'interceptor') {
+    // 2. INTERCEPTOR X : 공격적인 전진익(Forward-Swept) + 캔나드
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.4, 4.0, 10), hullMat);
+    fuselage.rotation.x = Math.PI/2; jet.add(fuselage);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.2, 10), darkMat);
+    nose.rotation.x = -Math.PI/2; nose.position.set(0,0,-2.6); jet.add(nose);
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10, 0, Math.PI*2, 0, Math.PI*0.6), glassMat);
+    cockpit.scale.set(1,0.8,1.8); cockpit.position.set(0, 0.18, -1.0); jet.add(cockpit);
+
+    function makeFSWing(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0); shape.lineTo(-0.4*m, -0.6); shape.lineTo(2.0*m, -1.6); shape.lineTo(0.6*m, -0.1); shape.lineTo(0,0);
+      const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.06, bevelEnabled:false }), hullMat);
+      wing.position.set(0.1*m, 0, 0.6); wing.rotation.x = -Math.PI/2; return wing;
+    }
+    jet.add(makeFSWing(1)); jet.add(makeFSWing(-1));
+
+    // 앞부분 보조날개(캔나드)
+    function makeCanard(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0,0); shape.lineTo(-0.8*m, -0.4); shape.lineTo(-0.2*m, -0.6); shape.lineTo(0,0);
+      const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.04, bevelEnabled:false }), darkMat);
+      wing.position.set(0.1*m, 0, -1.3); wing.rotation.x = -Math.PI/2; return wing;
+    }
+    jet.add(makeCanard(1)); jet.add(makeCanard(-1));
+
+    // 안쪽으로 모인 쌍수직 미익
+    function makeTail(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0,0); shape.lineTo(-0.4*m, 0.9); shape.lineTo(-0.1*m, 0.95); shape.lineTo(0.3*m, 0); shape.lineTo(0,0);
+      const tail = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.05, bevelEnabled:false }), darkMat);
+      tail.position.set(0.3*m, 0.1, 1.6); tail.rotation.y = Math.PI/2; tail.rotation.z = 0.2*m; return tail;
+    }
+    jet.add(makeTail(1)); jet.add(makeTail(-1));
+
+    addEngine(-0.4, 0, 1.7); addEngine(0.4, 0, 1.7);
+
+  } else if(tier.id === 'phantom') {
+    // 3. PHANTOM STEALTH : 원통 없이 납작한 전익기(B-2, F-117 스타일)
+    function makeStealthBody() {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 2.5); // 앞쪽 코 (Three Extrude Z축 맵핑 보정)
+      shape.lineTo(-2.2, -0.8); // 좌측 넓은 날개끝
+      shape.lineTo(-1.2, -1.4); // 좌측 뒷면
+      shape.lineTo(0, -1.0); // 중앙 뒷면 홈
+      shape.lineTo(1.2, -1.4); // 우측 뒷면
+      shape.lineTo(2.2, -0.8); // 우측 넓은 날개끝
+      shape.lineTo(0, 2.5); 
+      const geo = new THREE.ExtrudeGeometry(shape, { depth:0.25, bevelEnabled:true, bevelThickness:0.05, bevelSize:0.1, bevelSegments:2 });
+      const body = new THREE.Mesh(geo, hullMat);
+      body.rotation.x = Math.PI/2; 
+      body.position.set(0, 0, -0.5);
+      return body;
+    }
+    jet.add(makeStealthBody());
+    
+    // 각진 스텔스 콕핏
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 1.0), glassMat);
+    cockpit.position.set(0, 0.2, -1.2); 
+    cockpit.rotation.x = -0.1;
+    jet.add(cockpit);
+
+    // 날렵한 V테일
+    function makeStealthTail(m){
+      const shape = new THREE.Shape();
+      shape.moveTo(0,0); shape.lineTo(-0.6*m, 0.7); shape.lineTo(-0.2*m, 0.8); shape.lineTo(0.4*m, 0); shape.lineTo(0,0);
+      const tail = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:0.05, bevelEnabled:false }), darkMat);
+      tail.position.set(0.6*m, 0.15, 0.6); tail.rotation.y = Math.PI/2; tail.rotation.z = -0.6*m; return tail;
+    }
+    jet.add(makeStealthTail(1)); jet.add(makeStealthTail(-1));
+
+    // 몸체에 내장된 형태의 엔진 구성
+    addEngine(-0.35, 0, 0.6); addEngine(0.35, 0, 0.6);
+  }
+
+  jet.userData = { hullMat, darkMat, engines, speedMul:tier.speedMul * (booster.speedBonus || 1), trailTex:boosterTex };
+}
+
+// ================= GAME STATE =================
+const STATE = { MENU:'menu', PLAYING:'playing', OVER:'over' };
+let state = STATE.MENU;
+
+const X_BOUND = 12.5, Y_BOUND = 6.5;
+let jetX=0, jetY=0, velX=0, velY=0, roll=0, pitch=0;
+let score=0, elapsed=0, spawnTimer=0, coinTimer=0, forwardSpeed=34;
+let obstacles=[], coins=[], trailParticles=[], debris=[], projectiles=[];
+let shakeT = 0, fireTimer = 0;
+
+// ---- 총알 시스템 : 총 50발, 탄창 10발 x 5세트, 탄창 소진 시 자동 재장전 ----
+const AMMO_MAX = 50, MAG_SIZE = 10, RELOAD_TIME = 1.1;
+let ammoMag = MAG_SIZE, ammoReserve = AMMO_MAX - MAG_SIZE, reloadTimer = 0;
+
+function renderAmmoHud(){
+  const dotsEl = $('ammoDots'), reserveEl = $('ammoReserve');
+  if(dotsEl.children.length !== MAG_SIZE){
+    dotsEl.innerHTML = '';
+    for(let i=0;i<MAG_SIZE;i++){ const d=document.createElement('div'); d.className='dot'; dotsEl.appendChild(d); }
+  }
+  const dots = dotsEl.children;
+  for(let i=0;i<MAG_SIZE;i++) dots[i].classList.toggle('on', i < ammoMag);
+  const totalLeft = ammoMag + ammoReserve;
+  reserveEl.classList.toggle('reloading', reloadTimer > 0 && totalLeft > 0);
+  reserveEl.classList.toggle('empty', totalLeft <= 0);
+  reserveEl.textContent = reloadTimer > 0 && totalLeft > 0 ? '재장전...' : (totalLeft + ' / ' + AMMO_MAX);
+  fireBtn.classList.toggle('empty', totalLeft <= 0);
+}
+function resetAmmo(){
+  ammoMag = MAG_SIZE; ammoReserve = AMMO_MAX - MAG_SIZE; reloadTimer = 0;
+  renderAmmoHud();
+}
+
+const keys = {};
+window.addEventListener('keydown', e=>{
+  if(['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code)) e.preventDefault();
+  keys[e.code]=true;
+},{passive:false});
+window.addEventListener('keyup', e=> keys[e.code]=false);
+
+function bindHold(el, code){
+  const on=e=>{e.preventDefault(); keys[code]=true;};
+  const off=e=>{e.preventDefault(); keys[code]=false;};
+  el.addEventListener('touchstart',on,{passive:false});
+  el.addEventListener('touchend',off);
+  el.addEventListener('mousedown',on);
+  el.addEventListener('mouseup',off);
+  el.addEventListener('mouseleave',off);
+}
+bindHold($('dUp'),'KeyW'); bindHold($('dDown'),'KeyS'); bindHold($('dLeft'),'KeyA'); bindHold($('dRight'),'KeyD');
+bindHold(fireBtn, 'Space');
+
+retryBtn.addEventListener('click', beginGame);
+
+function clearArr(arr){ for(const o of arr){ if(o.mesh) scene.remove(o.mesh); if(o.glow) scene.remove(o.glow); if(o.spr) scene.remove(o.spr); } arr.length=0; }
+
+function resetRun(){
+  jetX=0; jetY=0; velX=0; velY=0; roll=0; pitch=0;
+  score=0; elapsed=0; spawnTimer=0; coinTimer=0; forwardSpeed=34; fireTimer=0;
+  resetAmmo();
+  clearArr(obstacles); clearArr(coins); clearArr(projectiles);
+  for(const p of trailParticles) scene.remove(p.spr); trailParticles.length=0;
+  for(const d of debris) scene.remove(d.mesh); debris.length=0;
+  jet.visible = true; jet.position.set(0,0,0); jet.rotation.set(0,0,0);
+  applyLoadout();
+}
+
+function beginGame(){
+  resetRun();
+  state = STATE.PLAYING;
+  hideAllScreens();
+}
+
+function endGame(){
+  state = STATE.OVER;
+  const roundedScore = Math.round(score);
+  const coinsEarned = Math.floor(roundedScore/10);
+  const isNew = roundedScore > profile.best;
+  if(isNew) profile.best = roundedScore;
+  profile.coins += coinsEarned;
+  saveProfile(profile);
+
+  finalScore.textContent = roundedScore;
+  finalCoins.textContent = coinsEarned;
+  finalBest.textContent = profile.best;
+  hudBest.textContent = profile.best;
+  newBestTag.classList.toggle('hidden', !isNew);
+  setTimeout(()=> overScreen.classList.remove('hidden'), 550);
+}
+
+// ---------- Asteroid ----------
+function makeAsteroidGeo(r){
+  const geo = new THREE.IcosahedronGeometry(r, 1);
+  const pos = geo.attributes.position; const v = new THREE.Vector3();
+  for(let i=0;i<pos.count;i++){ v.fromBufferAttribute(pos,i); v.multiplyScalar(0.78+Math.random()*0.5); pos.setXYZ(i,v.x,v.y,v.z); }
+  geo.computeVertexNormals();
+  return geo;
+}
+const asteroidPalette = [0xff2ee6, 0x7b3cff, 0xff5c3d];
+
+function spawnObstacle(){
+  const r = 0.7 + Math.random()*0.9;
+  const geo = makeAsteroidGeo(r);
+  const color = asteroidPalette[Math.floor(Math.random()*asteroidPalette.length)];
+  const mat = new THREE.MeshStandardMaterial({ color:0x14101c, emissive:color, emissiveIntensity:0.5, roughness:0.6, metalness:0.2 });
+  const mesh = new THREE.Mesh(geo, mat);
+  const line = new THREE.LineSegments(new THREE.EdgesGeometry(geo,20), new THREE.LineBasicMaterial({ color, transparent:true, opacity:0.9 }));
+  mesh.add(line);
+  mesh.position.set((Math.random()*2-1)*X_BOUND, (Math.random()*2-1)*Y_BOUND, -320 - Math.random()*60);
+  scene.add(mesh);
+  obstacles.push({ mesh, r, color, rvx:(Math.random()-0.5)*1.2, rvy:(Math.random()-0.5)*1.2, rvz:(Math.random()-0.5)*1.2, hit:false, hp:1 });
+}
+
+function spawnCoin(){
+  const geo = new THREE.OctahedronGeometry(0.42, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color:0xf7ff3a, emissive:0xf7ff3a, emissiveIntensity:1.1, roughness:0.3, metalness:0.4 }));
+  mesh.position.set((Math.random()*2-1)*X_BOUND, (Math.random()*2-1)*Y_BOUND, -320 - Math.random()*60);
+  scene.add(mesh);
+  const glow = makeGlowSprite(glowYellowTex, 1.6, 0.7);
+  glow.position.copy(mesh.position);
+  scene.add(glow);
+  coins.push({ mesh, glow, r:0.55, collected:false });
+}
+
+function spawnTrail(x,y,z, tex, size, opacity=0.75){
+  const spr = makeGlowSprite(tex, size, opacity);
+  spr.position.set(x,y,z);
+  scene.add(spr);
+  trailParticles.push({ spr, life:1, maxLife:0.5+Math.random()*0.2 });
+}
+
+function spawnDebris(x,y,z,color){
+  for(let i=0;i<18;i++){
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.12), new THREE.MeshBasicMaterial({ color: color!==undefined ? color : (Math.random()<0.5?0xff2ee6:0x00f0ff), transparent:true }));
+    mesh.position.set(x,y,z);
+    scene.add(mesh);
+    const a = Math.random()*Math.PI*2, el = Math.random()*Math.PI - Math.PI/2, spd = 4+Math.random()*6;
+    debris.push({ mesh, vx:Math.cos(a)*Math.cos(el)*spd, vy:Math.sin(el)*spd, vz:Math.sin(a)*Math.cos(el)*spd, life:1 });
+  }
+}
+
+function spawnScorePopup(worldX, worldY, worldZ, amount, kind){
+  const v = new THREE.Vector3(worldX, worldY, worldZ).project(camera);
+  if(v.z > 1 || v.z < -1) return; // 카메라 밖이면 표시 안 함
+  const rect = wrap.getBoundingClientRect();
+  const x = (v.x*0.5+0.5) * rect.width;
+  const y = (-v.y*0.5+0.5) * rect.height;
+  const el = document.createElement('div');
+  el.className = 'scorePopup ' + kind;
+  el.textContent = '+' + amount;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  wrap.parentElement.appendChild(el);
+  setTimeout(()=> el.remove(), 900);
+}
+
+function spawnProjectile(x,y,z){
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.6,6), new THREE.MeshBasicMaterial({ color:0x00f0ff }));
+  mesh.rotation.x = Math.PI/2;
+  mesh.position.set(x,y,z);
+  scene.add(mesh);
+  const glow = makeGlowSprite(glowWhiteTex, 0.7, 0.9);
+  glow.position.set(x,y,z);
+  scene.add(glow);
+  projectiles.push({ mesh, glow });
+}
+
+// ================= LOOP =================
+let lastT = performance.now();
+function animate(t){
+  const dt = Math.min((t-lastT)/1000, 0.033);
+  lastT = t;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+function update(dt){
+  const idleSpeed = state===STATE.PLAYING ? forwardSpeed : 10;
+  starField.position.z += idleSpeed*dt*0.5;
+  if(starField.position.z > STAR_BOX_LEN) starField.position.z -= STAR_BOX_LEN;
+  floorTex.offset.y -= idleSpeed*dt*0.05;
+  ceilTex.offset.y -= idleSpeed*dt*0.05;
+
+  for(let i=debris.length-1;i>=0;i--){
+    const d = debris[i];
+    d.mesh.position.x += d.vx*dt; d.mesh.position.y += d.vy*dt; d.mesh.position.z += d.vz*dt;
+    d.vy -= 9*dt; d.life -= dt*0.8;
+    d.mesh.material.opacity = Math.max(0,d.life);
+    d.mesh.scale.setScalar(Math.max(0.001,d.life));
+    if(d.life<=0){ scene.remove(d.mesh); debris.splice(i,1); }
+  }
+  if(shakeT>0) shakeT -= dt;
+
+  if(state !== STATE.PLAYING){ updateCamera(dt); return; }
+
+  elapsed += dt;
+  const mul = jet.userData.speedMul || 1;
+  forwardSpeed = Math.min(170, (34 + elapsed*2.6 + elapsed*elapsed*0.05) * mul);
+  score += dt * (forwardSpeed*0.6);
+  hudScore.textContent = Math.round(score);
+  speedFill.style.width = Math.min(100, (forwardSpeed/170)*100) + '%';
+
+  const mvX = (keys['KeyD']?1:0) - (keys['KeyA']?1:0);
+  const mvY = (keys['KeyW']?1:0) - (keys['KeyS']?1:0);
+  const MAXV = 13;
+  velX += (mvX*MAXV - velX) * Math.min(1, dt*7);
+  velY += (mvY*MAXV - velY) * Math.min(1, dt*7);
+  jetX += velX*dt; jetY += velY*dt;
+  jetX = Math.max(-X_BOUND, Math.min(X_BOUND, jetX));
+  jetY = Math.max(-Y_BOUND+1, Math.min(Y_BOUND-1, jetY));
+
+  roll += (-velX/MAXV*0.65 - roll) * Math.min(1, dt*6);
+  pitch += (velY/MAXV*0.32 - pitch) * Math.min(1, dt*6);
+  const yaw = -velX/MAXV*0.22;
+  jet.position.set(jetX, jetY, 0);
+  jet.rotation.set(pitch, yaw, roll);
+
+  const boosterTex = jet.userData.trailTex || glowWhiteTex;
+  for(const e of jet.userData.engines){
+    e.glow.getWorldPosition(e.worldPos);
+    if(Math.random() < 0.9) spawnTrail(e.worldPos.x, e.worldPos.y, e.worldPos.z, boosterTex, 1.0);
+  }
+
+  // ---- 사격 (총알 최대 50발, 탄창 10발 x 5세트) ----
+  fireTimer -= dt;
+  if(reloadTimer > 0){
+    reloadTimer -= dt;
+    if(reloadTimer <= 0 && ammoReserve > 0){
+      const take = Math.min(MAG_SIZE, ammoReserve);
+      ammoMag = take; ammoReserve -= take;
+    }
+    renderAmmoHud();
+  }
+  if(keys['Space'] && fireTimer<=0 && ammoMag>0 && reloadTimer<=0){
+    fireTimer = 0.16;
+    ammoMag--;
+    AudioSys.shoot(); // 발사 사운드 호출
+    const nose = new THREE.Vector3(0,0,-2.4);
+    jet.localToWorld(nose);
+    spawnProjectile(nose.x, nose.y, nose.z);
+    if(ammoMag<=0 && ammoReserve>0) reloadTimer = RELOAD_TIME;
+    renderAmmoHud();
+  }
+
+  // ---- 스폰 ----
+  spawnTimer -= dt;
+  const spawnRate = Math.max(0.14, 0.85 - elapsed*0.016 - elapsed*elapsed*0.0003);
+  if(spawnTimer<=0){ spawnTimer = spawnRate; spawnObstacle(); }
+  coinTimer -= dt;
+  if(coinTimer<=0){ coinTimer = 0.9 + Math.random()*1.0; spawnCoin(); }
+
+  // ---- 투사체 갱신 ----
+  const PROJ_SPEED = 95;
+  for(let i=projectiles.length-1;i>=0;i--){
+    const p = projectiles[i];
+    p.mesh.position.z -= PROJ_SPEED*dt;
+    p.glow.position.copy(p.mesh.position);
+    if(p.mesh.position.z < -420){ scene.remove(p.mesh); scene.remove(p.glow); projectiles.splice(i,1); continue; }
+
+    let hitSomething = false;
+    for(let j=obstacles.length-1;j>=0;j--){
+      const o = obstacles[j];
+      if(Math.abs(o.mesh.position.z - p.mesh.position.z) < 1.3){
+        const dx = o.mesh.position.x - p.mesh.position.x, dy = o.mesh.position.y - p.mesh.position.y;
+        if(Math.hypot(dx,dy) < o.r + 0.4){
+          spawnDebris(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, o.color);
+          spawnScorePopup(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, 35, 'hit');
+          score += 35;
+          scene.remove(o.mesh); obstacles.splice(j,1);
+          hitSomething = true;
+          break;
+        }
+      }
+    }
+    if(hitSomething){ scene.remove(p.mesh); scene.remove(p.glow); projectiles.splice(i,1); }
+  }
+
+  // ---- 장애물 갱신 ----
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o = obstacles[i];
+    o.mesh.position.z += forwardSpeed*dt;
+    o.mesh.rotation.x += o.rvx*dt; o.mesh.rotation.y += o.rvy*dt; o.mesh.rotation.z += o.rvz*dt;
+    if(o.mesh.position.z > camera.position.z + 6){ scene.remove(o.mesh); obstacles.splice(i,1); continue; }
+    if(!o.hit && Math.abs(o.mesh.position.z - jet.position.z) < 1.6){
+      const dx = o.mesh.position.x - jetX, dy = o.mesh.position.y - jetY;
+      if(Math.hypot(dx,dy) < o.r + 0.75){ o.hit = true; crash(o.mesh.position); scene.remove(o.mesh); obstacles.splice(i,1); return; }
+    }
+  }
+
+  // ---- 코인 갱신 ----
+  for(let i=coins.length-1;i>=0;i--){
+    const c = coins[i];
+    c.mesh.position.z += forwardSpeed*dt; c.glow.position.copy(c.mesh.position);
+    c.mesh.rotation.y += dt*4; c.mesh.rotation.x += dt*2;
+    if(c.mesh.position.z > camera.position.z + 6){ scene.remove(c.mesh); scene.remove(c.glow); coins.splice(i,1); continue; }
+    if(!c.collected && Math.abs(c.mesh.position.z - jet.position.z) < 1.6){
+      const dx = c.mesh.position.x - jetX, dy = c.mesh.position.y - jetY;
+      if(Math.hypot(dx,dy) < c.r + 0.75){
+        c.collected = true; score += 80;
+        AudioSys.coin(); // 코인 사운드 호출
+        spawnScorePopup(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 80, 'coin');
+        spawnTrail(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, glowYellowTex, 2.2);
+        scene.remove(c.mesh); scene.remove(c.glow); coins.splice(i,1);
+      }
+    }
+  }
+
+  for(let i=trailParticles.length-1;i>=0;i--){
+    const p = trailParticles[i];
+    p.spr.position.z += forwardSpeed*dt;
+    p.life -= dt/p.maxLife;
+    p.spr.material.opacity = Math.max(0, p.life*0.75);
+    p.spr.scale.multiplyScalar(1+dt*1.5);
+    if(p.life<=0){ scene.remove(p.spr); trailParticles.splice(i,1); }
+  }
+
+  updateCamera(dt);
+}
+
+function crash(pos){
+  AudioSys.crash(); // 충돌 폭발음 호출
+  spawnDebris(pos.x, pos.y, pos.z);
+  jet.visible = false; shakeT = 0.4;
+  flashEl.style.opacity = '0.85'; setTimeout(()=> flashEl.style.opacity='0', 90);
+  endGame();
+}
+
+function updateCamera(dt){
+  const shake = shakeT>0 ? 0.4 : 0;
+  const targetPos = new THREE.Vector3(
+    jetX*0.55 + (Math.random()-0.5)*shake,
+    CAM_OFFSET.y + jetY*0.35 + (Math.random()-0.5)*shake,
+    CAM_OFFSET.z
+  );
+  camera.position.lerp(targetPos, Math.min(1, dt*4));
+  camera.lookAt(new THREE.Vector3(jetX*0.7, jetY*0.5 + 0.6, -20));
+}
+
+resize();
+applyLoadout();
+renderAmmoHud();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
